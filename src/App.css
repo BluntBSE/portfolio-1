@@ -90,7 +90,7 @@ h2 {
 }
 
 #leva__root {
-  visibility: hidden;
+  visibility: display;
 }
 
 .content-overlay {
@@ -132,6 +132,6 @@ h2 {
 }
 @media (max-width: 450px) {
   .mobile-bg {
-    background-color: #050f97c2; /* Semi-transparent black for small screens */
+    background-color: #050f9700; /* Semi-transparent black for small screens */
   }
 }

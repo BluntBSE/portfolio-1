@@ -17,7 +17,7 @@ function Navigation({ font_color, panel_color, navcallback }: NavigationProps) {
       style={{ color: font_color, backgroundColor: panel_color }}
     >
       <h1>Rowan Meyer</h1>
-      <h2>Software Engineer</h2>
+      <h2>Developer | Writer | Marketer </h2>
       <Link
         to="#"
         className="nav-link"
