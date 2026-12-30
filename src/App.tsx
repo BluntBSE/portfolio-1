@@ -16,11 +16,13 @@ import { Leva, button, useControls } from "leva";
 import "./App.css";
 import { BrowserRouter as Router, Routes, Route, Link } from "react-router-dom";
 import SmokeEffect from "./components/SmokeEffect";
+import { useIsMobile } from "./hooks/useIsMobile";
 import Starfield from "./components/Starfield";
 import Eye, { defaultEyeSettings, type EyeSettings } from "./components/Eye";
 import About from "./components/About";
 import Navigation from "./components/Navigation";
 import CV from "./components/Cv"; // Create this component
+import Games from "./components/Games";
 
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -170,6 +172,8 @@ function App() {
       pupil_glow: { value: initialEye.pupil_glow, min: 0, max: 5, step: 0.1 },
       pupil_size: { value: initialEye.pupil_size, min: 0.05, max: 0.6, step: 0.01 },
       pupil_inset: { value: initialEye.pupil_inset, min: 0.8, max: 1.05, step: 0.005 },
+      lid_color: { value: initialEye.lid_color },
+      lid_glow: { value: initialEye.lid_glow, min: 0, max: 5, step: 0.1 },
       pupil_min: { value: initialEye.pupil_min, min: 0.3, max: 2, step: 0.05 },
       pupil_max: { value: initialEye.pupil_max, min: 0.3, max: 3, step: 0.05 },
       max_yaw: { value: initialEye.max_yaw, min: 0, max: 1.2, step: 0.01 },
@@ -179,8 +183,9 @@ function App() {
       blink_duration: { value: initialEye.blink_duration, min: 0.05, max: 1, step: 0.01 },
       blink_min_gap: { value: initialEye.blink_min_gap, min: 0.5, max: 30, step: 0.5 },
       blink_max_gap: { value: initialEye.blink_max_gap, min: 0.5, max: 30, step: 0.5 },
-      mobile_scale: { value: initialEye.mobile_scale, min: 0.2, max: 1, step: 0.05 },
-      mobile_y: { value: initialEye.mobile_y, min: -5, max: 5, step: 0.1 },
+      mobile_size: { value: initialEye.mobile_size, min: 0.2, max: 1, step: 0.05 },
+      mobile_center_x: { value: initialEye.mobile_center_x, min: -1, max: 1, step: 0.05 },
+      mobile_center_y: { value: initialEye.mobile_center_y, min: -1, max: 1, step: 0.05 },
     },
     { collapsed: true }
   );
@@ -219,22 +224,33 @@ function App() {
   }, [color_fog]);
 
   const [currentPanel, setCurrentPanel] = useState("about"); // Track the current panel
+  const isMobile = useIsMobile();
 
   const handleNavigation = (panel: string) => {
     console.log("Hello from handle");
     setCurrentPanel(panel);
   };
 
+  // On mobile the panel fades out in place instead of sliding off the top of the screen
   const panelVariants = {
     initial: { y: 0, opacity: 1 },
     bounceUp: { y: -50, transition: { type: "spring", stiffness: 300 } },
-    slideOut: { y: "-100%", opacity: 0, transition: { duration: 0.5 } },
+    slideOut: {
+      y: isMobile ? 24 : "-100%",
+      opacity: 0,
+      transition: { duration: 0.5 },
+    },
     slideIn: { y: "100%", opacity: 0, transition: { duration: 0 }, zIndex: 1 },
     visible: { y: 0, opacity: 1, transition: { duration: 0.5 } },
   };
 
   return (
     <>
+      {/* Leva is hidden on phones; add ?leva to the URL to bring it back */}
+      <Leva
+        hidden={true}
+        collapsed={isMobile}
+      />
       <div className="mobile-bg"></div>
       <Router>
         <Navigation
@@ -246,7 +262,7 @@ function App() {
           {currentPanel === "about" && (
             <motion.div
               key="about"
-              className="content-overlay"
+              className="content-overlay panel"
               style={{ color: "#ffffff", backgroundColor: "#000000" }}
               variants={panelVariants}
               initial="slideIn"
@@ -256,10 +272,23 @@ function App() {
               <About />
             </motion.div>
           )}
+          {currentPanel === "games" && (
+            <motion.div
+              key="games"
+              className="content-overlay panel"
+              style={{ color: "#ffffff", backgroundColor: "#000000" }}
+              variants={panelVariants}
+              initial="slideIn"
+              animate="visible"
+              exit="slideOut"
+            >
+              <Games />
+            </motion.div>
+          )}
           {currentPanel === "cv" && (
             <motion.div
               key="cv"
-              className="content-overlay"
+              className="content-overlay panel"
               style={{ color: "#ffffff", backgroundColor: "#000000" }}
               variants={panelVariants}
               initial="slideIn"

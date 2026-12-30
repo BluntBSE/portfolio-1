@@ -35,62 +35,14 @@ function Navigation({ font_color, panel_color, navcallback }: NavigationProps) {
         className="nav-link"
         onClick={(e) => {
           e.preventDefault();
-          navcallback("tools");
-          navigate("/tools");
+          navcallback("games");
+          navigate("/games");
           setIsProjectsActive(false); // Collapse if navigating away
         }}
       >
-        Tools
+        Games
       </Link>
-      <Link
-        to="#"
-        className="nav-link"
-        onClick={(e) => {
-          e.preventDefault();
-          navcallback("projects");
-          navigate("/projects");
-          setIsProjectsActive(true); // Expand when "Projects" is active
-        }}
-      >
-        Projects
-      </Link>
-      {isProjectsActive && (
-        <div className="sub-links">
-          <Link
-            to="#"
-            className="nav-link"
-            onClick={(e) => {
-              e.preventDefault();
-              navcallback("subrogue");
-              navigate("/projects/searogue");
-            }}
-          >
-            SubRogue
-          </Link>
-          <Link
-            to="#"
-            className="nav-link"
-            onClick={(e) => {
-              e.preventDefault();
-              navcallback("geodatabase");
-              navigate("/projects/geodatabase");
-            }}
-          >
-            GeodataBase Multiprocessing
-          </Link>
-          <Link
-            to="#"
-            className="nav-link"
-            onClick={(e) => {
-              e.preventDefault();
-              navcallback("songinspector");
-              navigate("/projects/songinspector");
-            }}
-          >
-            SongInspector
-          </Link>
-        </div>
-      )}
+
       <Link
         to="#"
         className="nav-link"

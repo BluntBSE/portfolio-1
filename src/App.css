@@ -87,10 +87,12 @@ h2 {
   height: 100vh;
   z-index: 5;
   background-color: transparent;
+  pointer-events: none; /* never block taps/scrolls on the content above or the canvas below */
+  transition: background-color 0.3s ease;
 }
 
 #leva__root {
-  visibility: display;
+  display:none;
 }
 
 .content-overlay {
@@ -117,6 +119,107 @@ h2 {
   font-size: clamp(1.5rem, 3.3vmin, 3.3vmin);
 }
 
+/* Pages that can be longer than the space below the menu scroll inside their panel.
+   The top offset repeats .content-overlay's clamp(), in vh, so the two stay in step. */
+.content-overlay.panel {
+  max-height: calc(100vh - clamp(55vh, 30vw, 68vh) - 1.5rem);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.35) transparent;
+}
+
+/* CV page */
+.cv {
+  font-size: clamp(1rem, 2.1vmin, 1.2rem);
+  line-height: 1.5;
+  padding-bottom: 1rem;
+}
+
+.content-overlay .cv .cv-section-title {
+  font-size: 0.95em;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.6;
+  margin: 1.5rem 0 0.75rem;
+}
+
+.content-overlay .cv section:first-child .cv-section-title {
+  margin-top: 0.75rem;
+}
+
+.cv .cv-job {
+  margin-bottom: 1.25rem;
+}
+
+.content-overlay .cv .cv-role {
+  font-size: 1.1em;
+  font-weight: 600;
+  margin: 0;
+}
+
+.cv .cv-org {
+  font-weight: 400;
+  opacity: 0.85;
+}
+
+.cv .cv-meta {
+  margin: 0.1rem 0 0.4rem;
+  font-size: 0.85em;
+  opacity: 0.6;
+}
+
+.cv ul {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
+.cv li {
+  margin-bottom: 0.25rem;
+}
+
+.cv ul.cv-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding-left: 0;
+  list-style: none;
+  margin-bottom: 0.6rem;
+}
+
+.cv ul.cv-tags li {
+  margin: 0;
+  padding: 0.1rem 0.65rem;
+  font-size: 0.85em;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 999px;
+}
+
+.cv a {
+  color: inherit;
+  text-decoration-color: rgba(255, 255, 255, 0.45);
+  text-underline-offset: 0.15em;
+}
+
+.cv a:hover {
+  color: rgb(200, 50, 50);
+}
+
+/* Games page blocks */
+.cv p {
+  margin: 0 0 0.5rem;
+}
+
+.content-overlay .cv .cv-links {
+  margin: 0.5rem 0 0;
+  font-size: 0.9em;
+}
+
+.content-overlay .cv .cv-note {
+  margin: 0.5rem 0 0;
+  font-size: 0.8em;
+  opacity: 0.6;
+}
+
 .nav-link {
   color: inherit; /* Default color from font_color */
   text-decoration: none;
@@ -130,8 +233,118 @@ h2 {
 .nav-link.active {
   color: #f74739; /* Active link color */
 }
-@media (max-width: 450px) {
-  .mobile-bg {
-    background-color: #050f9700; /* Semi-transparent black for small screens */
+/* Mobile layout: compact nav on top, eye at the top right, body text in a left column on a scrim */
+@media (max-width: 600px) {
+  /* Tune the gap between the header/menu and the body text here (nav is roughly 6.5rem tall) */
+  :root {
+    --mobile-panel-top: 9.5rem;
+  }
+  .overlay {
+    top: 0;
+    left: 0;
+    right: 0;
+    box-sizing: border-box;
+    padding: 14px 5% 10px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 1.25rem;
+  }
+
+  .overlay h1 {
+    flex: 0 0 100%;
+    font-size: 2rem;
+    margin: 0;
+  }
+
+  .overlay h2 {
+    flex: 0 0 100%;
+    font-size: 1rem;
+    font-weight: 500;
+    margin: 0.15rem 0 0.4rem;
+  }
+
+  .overlay > a {
+    font-size: 1.15rem;
+    margin-top: 0.25rem;
+  }
+
+  .sub-links {
+    flex: 0 0 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    margin-top: 0.25rem;
+    padding-left: 0;
+  }
+
+  .sub-links .nav-link {
+    font-size: 0.95rem;
+    margin-bottom: 0;
+  }
+
+  /* Body text: a left column over the starfield, on a scrim that fades out toward the eye and
+     into the nav. Inline styles set the panel's background and (via framer-motion) z-index,
+     so those two need !important. */
+  .content-overlay.panel {
+    top: var(--mobile-panel-top);
+    bottom: auto; /* height follows the content */
+    max-height: calc(100dvh - var(--mobile-panel-top) - 1rem); /* long pages scroll inside */
+    left: 0;
+    right: auto;
+    width: 85vw;
+    box-sizing: border-box;
+    padding: 1.5rem 10vw 2rem 5vw;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none; /* touch scrolling needs no visible bar; it floated mid-screen next to the eye */
+    -webkit-overflow-scrolling: touch;
+    background: linear-gradient(
+      to right,
+      rgba(18, 20, 28, 0.82) 0%,
+      rgba(18, 20, 28, 0.82) 70%,
+      rgba(18, 20, 28, 0) 100%
+    ) !important;
+    /* Soft top and bottom edges so the scrim and any scrolled text fade out instead of being cut off */
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 1.5rem,
+      #000 calc(100% - 1.5rem),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 1.5rem,
+      #000 calc(100% - 1.5rem),
+      transparent 100%
+    );
+    z-index: 10 !important;
+  }
+
+  .content-overlay.panel > p {
+    font-size: 1rem;
+    line-height: 1.6;
+    margin: 0;
+  }
+
+  .content-overlay.panel::-webkit-scrollbar {
+    display: none;
+  }
+
+  .content-overlay.panel h1 {
+    font-size: 1.6rem;
+    margin: 0 0 0.5rem;
+  }
+
+  .content-overlay.panel h2 {
+    font-size: 1.25rem;
+  }
+
+  /* CV and other pages wrap their text in a div */
+  .content-overlay.panel p {
+    font-size: 1rem;
+    line-height: 1.6;
   }
 }

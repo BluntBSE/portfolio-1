@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, type RefObject } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { Color, Group, MathUtils, Mesh } from "three";
+import { Color, Group, MathUtils, Mesh, type PerspectiveCamera } from "three";
 
 const LID_OPEN_ANGLE = Math.PI / 2 + 0.2; // parked behind the eye, where its back faces are culled, with margin for the eye's rotation
-const FULL_SIZE_WIDTH = 900; // canvas width (px) at and above which the eye is full size
-const SMALL_SIZE_WIDTH = 450; // canvas width (px) at and below which the eye uses mobile_scale
+const FULL_SIZE_WIDTH = 1000; // canvas width (px) at and above which the eye is placed as on desktop
+const SMALL_SIZE_WIDTH = 600; // canvas width (px) at and below which the eye uses the mobile_* placement (matches the CSS mobile breakpoint)
+const IDLE_DELAY = 2.5; // seconds without touch input before the eye starts looking around on its own
 
 export interface EyeSettings {
   radius: number;
@@ -14,6 +15,8 @@ export interface EyeSettings {
   pupil_glow: number; // >1 so the Bloom pass glows it
   pupil_size: number; // angular size of the pupil cap, in radians
   pupil_inset: number; // pupil radius as a fraction of the eye's; <1 sits inside the sclera
+  lid_color: string;
+  lid_glow: number; // >1 so the Bloom pass glows it
   pupil_min: number; // pupil scale when the mouse is still
   pupil_max: number; // pupil scale when the mouse is moving fast
   max_yaw: number; // radians
@@ -23,8 +26,9 @@ export interface EyeSettings {
   blink_duration: number; // seconds
   blink_min_gap: number; // seconds between blinks
   blink_max_gap: number;
-  mobile_scale: number; // eye scale on narrow screens (1 = unchanged)
-  mobile_y: number; // vertical offset on narrow screens, in scene units
+  mobile_size: number; // narrow screens: eye diameter as a fraction of the screen width
+  mobile_center_x: number; // narrow screens: eye centre, -1 (left edge) .. 1 (right edge)
+  mobile_center_y: number; // narrow screens: eye centre, -1 (bottom edge) .. 1 (top edge)
 }
 
 export const defaultEyeSettings: EyeSettings = {
@@ -35,6 +39,8 @@ export const defaultEyeSettings: EyeSettings = {
   pupil_glow: 1.5,
   pupil_size: 0.22,
   pupil_inset: 0.96,
+  lid_color: "#584949",
+  lid_glow: 1.5,
   pupil_min: 0.9,
   pupil_max: 1.6,
   max_yaw: 0.6,
@@ -44,8 +50,9 @@ export const defaultEyeSettings: EyeSettings = {
   blink_duration: 0.25,
   blink_min_gap: 5,
   blink_max_gap: 12,
-  mobile_scale: 0.55,
-  mobile_y: 0,
+  mobile_size: 0.4,
+  mobile_center_x: 0.58,
+  mobile_center_y: 0.5,
 };
 
 interface LidProps {
@@ -105,40 +112,70 @@ function Eye({
 }: EyeProps) {
   const radius = eye.radius;
 
-  // Shrink (and optionally shift) the eye smoothly as the canvas narrows
-  const canvasWidth = useThree((state) => state.size.width);
+  // On narrow screens, fit the eye to a size and screen position (top right by default),
+  // blending smoothly back to the desktop placement as the canvas widens.
+  const canvasSize = useThree((state) => state.size);
+  const camera = useThree((state) => state.camera) as PerspectiveCamera;
   const wide = MathUtils.clamp(
-    (canvasWidth - SMALL_SIZE_WIDTH) / (FULL_SIZE_WIDTH - SMALL_SIZE_WIDTH),
+    (canvasSize.width - SMALL_SIZE_WIDTH) / (FULL_SIZE_WIDTH - SMALL_SIZE_WIDTH),
     0,
     1
   );
-  const fitScale = eye.mobile_scale + (1 - eye.mobile_scale) * wide;
-  const fitY = eye.mobile_y * (1 - wide);
+  const dist = Math.abs(camera.position.z);
+  const halfHeight = dist * Math.tan(MathUtils.degToRad(camera.fov / 2));
+  const halfWidth = halfHeight * (canvasSize.width / canvasSize.height);
+  // Half-extent (at the eye's distance) the eye's silhouette should span, then the sphere radius that produces it
+  const apparent = halfWidth * eye.mobile_size;
+  const mobileRadius = (apparent * dist) / Math.sqrt(dist * dist + apparent * apparent);
+  const fitScale = MathUtils.lerp(mobileRadius / radius, 1, wide);
+  const fitX = MathUtils.lerp(eye.mobile_center_x * halfWidth, 0, wide);
+  const fitY = MathUtils.lerp(eye.mobile_center_y * halfHeight, 0, wide);
   const pivotRef = useRef<Group>(null);
   const pupilRef = useRef<Mesh>(null);
   const upperLidRef = useRef<Group>(null);
   const lowerLidRef = useRef<Group>(null);
   const mouse = useRef({ x: 0, y: 0 }); // normalized to [-1, 1]; a ref avoids re-rendering on every move
   const prevMouse = useRef({ x: 0, y: 0 });
+  const lastInput = useRef(-Infinity); // seconds (performance.now), time of the last pointer/touch input
+  const coarsePointer = useRef(false); // touch-first device: no hover cursor to follow
+  const wander = useRef({ x: 0, y: 0, next: 0 }); // idle gaze target and when to pick another
   const pupilScale = useRef(eye.pupil_min);
   const blink = useRef({ timer: 4, elapsed: -1 }); // elapsed < 0 means eyes are open
   const seenTrigger = useRef(0);
 
-  // The pupil and lids share this glowing colour
+  // The pupil has its own glowing colour; the lids have theirs
   const glowColor = useMemo(
     () => new Color(eye.pupil_color).multiplyScalar(eye.pupil_glow),
     [eye.pupil_color, eye.pupil_glow]
   );
+  const lidColor = useMemo(
+    () => new Color(eye.lid_color).multiplyScalar(eye.lid_glow),
+    [eye.lid_color, eye.lid_glow]
+  );
 
   useEffect(() => {
-    const handleMouseMove = (event: MouseEvent) => {
-      mouse.current.x = (event.clientX / window.innerWidth) * 2 - 1;
-      mouse.current.y = -((event.clientY / window.innerHeight) * 2 - 1);
+    coarsePointer.current = window.matchMedia("(pointer: coarse)").matches;
+
+    const setGaze = (clientX: number, clientY: number) => {
+      mouse.current.x = (clientX / window.innerWidth) * 2 - 1;
+      mouse.current.y = -((clientY / window.innerHeight) * 2 - 1);
+      lastInput.current = performance.now() / 1000;
+    };
+    const handlePointerMove = (event: PointerEvent) =>
+      setGaze(event.clientX, event.clientY);
+    // Touch events keep firing while the sheet is being scrolled, when pointer events get cancelled
+    const handleTouch = (event: TouchEvent) => {
+      const touch = event.touches[0];
+      if (touch) setGaze(touch.clientX, touch.clientY);
     };
 
-    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("touchstart", handleTouch, { passive: true });
+    window.addEventListener("touchmove", handleTouch, { passive: true });
     return () => {
-      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("touchstart", handleTouch);
+      window.removeEventListener("touchmove", handleTouch);
     };
   }, []);
 
@@ -201,23 +238,40 @@ function Eye({
       lowerLidRef.current.visible = closure > 0;
     }
 
+    // On touch devices, glance around on its own when nobody is touching the screen.
+    // Uses a separate gaze target so these glances don't dilate the pupil.
+    const now = performance.now() / 1000;
+    let gazeX = mouse.current.x;
+    let gazeY = mouse.current.y;
+    if (coarsePointer.current && now - lastInput.current > IDLE_DELAY) {
+      const w = wander.current;
+      if (now >= w.next) {
+        const lookCenter = Math.random() < 0.25;
+        w.x = lookCenter ? 0 : (Math.random() * 2 - 1) * 0.9;
+        w.y = lookCenter ? 0.1 : (Math.random() * 2 - 1) * 0.6;
+        w.next = now + 1.2 + Math.random() * 2.5;
+      }
+      gazeX = w.x;
+      gazeY = w.y;
+    }
+
     // Positive rotation.y turns +Z toward +X; positive rotation.x turns +Z down, so pitch is negated
     pivot.rotation.y = MathUtils.damp(
       pivot.rotation.y,
-      mouse.current.x * eye.max_yaw,
+      gazeX * eye.max_yaw,
       eye.look_speed,
       delta
     );
     pivot.rotation.x = MathUtils.damp(
       pivot.rotation.x,
-      -mouse.current.y * eye.max_pitch,
+      -gazeY * eye.max_pitch,
       eye.look_speed,
       delta
     );
   });
 
   return (
-    <group ref={pivotRef} scale={fitScale} position={[0, fitY, 0]}>
+    <group ref={pivotRef} scale={fitScale} position={[fitX, fitY, 0]}>
       {/* Sclera */}
       <mesh>
         <sphereGeometry args={[radius, 24, 24]} />
@@ -265,8 +319,8 @@ function Eye({
       </group>
 
       {/* Eyelids are children of the pivot, so they turn with the eyeball */}
-      <Lid radius={radius} color={glowColor} lidRef={upperLidRef} />
-      <Lid radius={radius} color={glowColor} lidRef={lowerLidRef} flip />
+      <Lid radius={radius} color={lidColor} lidRef={upperLidRef} />
+      <Lid radius={radius} color={lidColor} lidRef={lowerLidRef} flip />
     </group>
   );
 }
