@@ -3,9 +3,7 @@ import React from "react";
 function About() {
   return (
     <p>
-      I am a software engineer who specializes in geospatial data and
-      visualization. I work with mission-driven organizations develop their
-      infrastructure and share their data with the world.
+      I am a software engineer and writer who specializes in developing interactive experiences for the public. I work both with video games and for the public good, focusing on transportation and climate issues.
     </p>
   );
 }
