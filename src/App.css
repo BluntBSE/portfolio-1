@@ -75,6 +75,24 @@ h2 {
   font-size: 2.5rem;
 }
 
+/* The email link inside an h2 takes its size, weight and spacing from the h2,
+   so it scales with the tagline (including the mobile override) */
+h2 > a {
+  font-size: inherit;
+  font-weight: inherit;
+  color: white;
+  text-decoration: none;
+}
+
+h2 > a:hover {
+  color: rgb(103, 90, 133);
+}
+
+h2 > a:active {
+  color: rgb(117, 133, 90);
+}
+
+
 #canvas {
   position: relative;
   width: 100%;
